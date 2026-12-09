@@ -1,0 +1,78 @@
+version: "3.8"
+
+services:
+  frontend:
+    image: ${DOCKERHUB_USERNAME}/project1-php-frontend:v1.0.0
+    environment:
+      BACKEND_URL: http://backend:80
+    ports:
+      - "8080:80"
+    networks:
+      - project1_net
+    deploy:
+      replicas: 1
+      placement:
+        constraints:
+          - node.labels.frontend == true
+      resources:
+        limits: { cpus: "0.25", memory: 128M }
+        reservations: { cpus: "0.05", memory: 32M }
+      restart_policy: { condition: any, delay: 5s }
+      update_config: { order: start-first, failure_action: rollback }
+
+  backend:
+    image: ${DOCKERHUB_USERNAME:?set DOCKERHUB_USERNAME}/project1-php:v1.0.0
+    env_file:
+      - .env
+    environment:
+      DB_HOST: database
+      DB_PORT: "3306"
+    ports:
+      - "8000:80"
+    volumes:
+      - ${DATA_DIR:?set DATA_DIR}/uploads:/var/www/html/storage/app/public
+      - ${DATA_DIR}/logs:/var/www/html/storage/logs
+    networks:
+      - project1_net
+    deploy:
+      replicas: 1
+      placement:
+        constraints:
+          - node.labels.backend == true
+      resources:
+        limits: { cpus: "1.00", memory: 512M }
+        reservations: { cpus: "0.10", memory: 128M }
+      restart_policy: { condition: any, delay: 5s }
+      update_config: { order: start-first, failure_action: rollback }
+
+  database:
+    image: mysql:8.4
+    environment:
+      MYSQL_DATABASE: ${DB_DATABASE:?set DB_DATABASE}
+      MYSQL_USER: ${DB_USERNAME:?set DB_USERNAME}
+      MYSQL_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD}
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?set DB_ROOT_PASSWORD}
+    volumes:
+      - ${DATA_DIR}/mysql:/var/lib/mysql
+    networks:
+      - project1_net
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 180s
+    deploy:
+      replicas: 1
+      placement:
+        constraints:
+          - node.labels.db == true
+      resources:
+        limits: { cpus: "1.00", memory: 768M }
+        reservations: { cpus: "0.25", memory: 384M }
+      restart_policy: { condition: any, delay: 10s }
+      update_config: { order: stop-first }
+
+networks:
+  project1_net:
+    driver: overlay
